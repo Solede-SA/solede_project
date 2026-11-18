@@ -12,10 +12,8 @@ frappe.ui.form.on('Project', {
     },
 
     refresh: function(frm) {
-        // Mostra i tasks attivi e conclusi
+        // I tasks li mostra la scheda «Tasks» standard di ERPNext (dalla 16.60)
         if (frm.doc.name) {
-            show_grouped_tasks(frm, 'active');
-            show_grouped_tasks(frm, 'completed');
             show_procurement(frm);
             show_phases_summary(frm);
         }
@@ -145,215 +143,6 @@ frappe.ui.form.on('Project', {
         }
     }
 });
-
-function render_task_row(task, is_last) {
-    const border_style = !is_last ? 'border-bottom: 1px solid #f0f4f7;' : '';
-    let html = `<div style="padding: 12px; ${border_style} display: flex; align-items: center; gap: 15px; transition: background 0.2s;">`;
-
-    // Task subject e link
-    html += `<div style="flex: 1; min-width: 0;">`;
-    html += `<a href="/app/task/${task.name}" style="color: #2490ef; text-decoration: none; font-weight: 500; font-size: 14px;">${task.subject}</a>`;
-
-    // Assigned users
-    if (task._assign) {
-        try {
-            const assigned = JSON.parse(task._assign);
-            if (assigned.length > 0) {
-                html += `<div style="margin-top: 4px; font-size: 11px; color: #6c757d;">`;
-                html += `<i class="fa fa-user" style="margin-right: 4px;"></i>`;
-                const assignedNames = assigned.map(email => {
-                    const username = email.split('@')[0];
-                    return username.charAt(0).toUpperCase() + username.slice(1);
-                });
-                html += assignedNames.join(', ');
-                html += `</div>`;
-            }
-        } catch (e) {
-            // Ignora errori di parsing
-        }
-    }
-
-    html += `</div>`;
-
-    // Status badge
-    const status_colors = {
-        'Open': '#6c757d',
-        'Working': '#2490ef',
-        'Pending Review': '#ffc107',
-        'Completed': '#28a745',
-        'Cancelled': '#dc3545'
-    };
-    const status_color = status_colors[task.status] || '#6c757d';
-    html += `<div style="flex-shrink: 0;">`;
-    html += `<span style="background: ${status_color}; color: white; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 500;">${task.status}</span>`;
-    html += `</div>`;
-
-    // Hours
-    html += `<div style="flex-shrink: 0; min-width: 80px; text-align: right; font-size: 13px; color: #6c757d;">`;
-    html += `<i class="fa fa-clock-o" style="margin-right: 4px;"></i>${task.expected_hours || 0}h / ${task.actual_hours || 0}h`;
-    html += `</div>`;
-
-    // Progress bar
-    const progress = task.progress || 0;
-    const progress_color = progress >= 100 ? '#28a745' : progress >= 50 ? '#ffc107' : '#6c757d';
-    html += `<div style="flex-shrink: 0; min-width: 120px; display: flex; align-items: center;">`;
-    html += `<div style="flex: 1; height: 8px; background: #e9ecef; border-radius: 4px; margin-right: 8px; overflow: hidden;">`;
-    html += `<div style="width: ${progress}%; height: 100%; background: ${progress_color}; transition: width 0.3s;"></div>`;
-    html += `</div>`;
-    html += `<span style="font-size: 12px; color: ${progress_color}; font-weight: 600; min-width: 35px; text-align: right;">${progress}%</span>`;
-    html += `</div>`;
-
-    html += '</div>';
-    return html;
-}
-
-async function show_grouped_tasks(frm, filter_type = 'active') {
-    // Recupera tutti i tasks del progetto
-    const tasks = await frappe.call({
-        method: 'frappe.client.get_list',
-        args: {
-            doctype: 'Task',
-            filters: {
-                project: frm.doc.name
-            },
-            fields: ['name', 'subject', 'description', 'status', 'parent_task', 'is_group', 'expected_hours', 'actual_hours', 'progress', '_assign'],
-            order_by: 'is_group desc, name',
-            limit_page_length: 999
-        }
-    });
-
-    if (!tasks.message || tasks.message.length === 0) {
-        return;
-    }
-
-    // Status considerati "conclusi"
-    const completed_statuses = ['Completed', 'Cancelled'];
-
-    // Filtra i task in base al tipo
-    let filtered_tasks = tasks.message;
-    if (filter_type === 'completed') {
-        // Mostra solo task conclusi (status Completed o Cancelled)
-        filtered_tasks = tasks.message.filter(task => completed_statuses.includes(task.status));
-    } else {
-        // Mostra solo task attivi (non Completed/Cancelled)
-        filtered_tasks = tasks.message.filter(task => !completed_statuses.includes(task.status));
-    }
-
-    if (filtered_tasks.length === 0) {
-        return;
-    }
-
-    // Raggruppa i tasks usando la gerarchia nativa parent_task
-    const grouped = {};
-    const root_tasks = [];
-
-    filtered_tasks.forEach(task => {
-        if (task.is_group) {
-            // Task di tipo gruppo
-            grouped[task.name] = {
-                parent: task,
-                children: []
-            };
-        }
-    });
-
-    filtered_tasks.forEach(task => {
-        if (!task.is_group) {
-            if (task.parent_task && grouped[task.parent_task]) {
-                // Ha un parent, aggiungilo ai children
-                grouped[task.parent_task].children.push(task);
-            } else {
-                // Task root senza parent
-                root_tasks.push(task);
-            }
-        }
-    });
-
-    // Se filter_type è 'completed', rimuovi gruppi senza children (tutti i children sono completati in un altro gruppo)
-    if (filter_type === 'completed') {
-        for (const group_name in grouped) {
-            if (grouped[group_name].children.length === 0) {
-                delete grouped[group_name];
-            }
-        }
-    }
-
-    // Se filter_type è 'active', rimuovi gruppi dove tutti i children sono completati
-    if (filter_type === 'active') {
-        for (const group_name in grouped) {
-            const all_children_completed = grouped[group_name].children.every(child =>
-                completed_statuses.includes(child.status)
-            );
-            if (all_children_completed && grouped[group_name].children.length > 0) {
-                delete grouped[group_name];
-            }
-        }
-    }
-
-    // Genera HTML
-    let html = '<div style="margin-top: 20px;">';
-
-    // Mostra i gruppi con i loro children
-    if (Object.keys(grouped).length > 0) {
-        html += '<h4 style="margin-bottom: 15px; color: #36414c;"><i class="fa fa-tasks" style="margin-right: 8px;"></i>Task Groups</h4>';
-
-        for (const group_name in grouped) {
-            const group_data = grouped[group_name];
-            const parent = group_data.parent;
-
-            html += '<div style="margin-bottom: 25px; border: 1px solid #d1d8dd; border-radius: 6px; padding: 15px; background-color: #f7f9fb; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">';
-
-            // Header del gruppo
-            html += '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 2px solid #e0e6eb;">';
-            html += `<h5 style="margin: 0; color: #36414c; font-size: 16px;">`;
-            html += `<a href="/app/task/${parent.name}" style="color: #36414c; text-decoration: none;">`;
-            html += `<i class="fa fa-folder-open" style="margin-right: 8px; color: #5e64ff;"></i>${parent.subject}`;
-            html += `</a></h5>`;
-
-            const progress_color = parent.progress >= 100 ? '#28a745' : parent.progress >= 50 ? '#ffc107' : '#6c757d';
-            html += `<div style="display: flex; align-items: center; gap: 15px; font-size: 13px;">`;
-            html += `<span style="color: ${progress_color}; font-weight: bold; font-size: 16px;">${parent.progress || 0}%</span>`;
-            html += `<span style="color: #6c757d;"><i class="fa fa-clock-o" style="margin-right: 4px;"></i>${parent.expected_hours || 0}h planned</span>`;
-            html += `<span style="color: #6c757d;"><i class="fa fa-check-circle" style="margin-right: 4px;"></i>${parent.actual_hours || 0}h spent</span>`;
-            html += `</div>`;
-
-            html += '</div>';
-
-            // Tasks del gruppo
-            if (group_data.children.length > 0) {
-                html += '<div style="background: white; border-radius: 4px; overflow: hidden;">';
-                group_data.children.forEach((task, index) => {
-                    html += render_task_row(task, index === group_data.children.length - 1);
-                });
-                html += '</div>';
-            } else {
-                html += '<div style="padding: 20px; text-align: center; color: #6c757d; font-style: italic;">No tasks in this group</div>';
-            }
-
-            html += '</div>';
-        }
-    }
-
-    // Mostra i task root (senza parent)
-    if (root_tasks.length > 0) {
-        html += '<h4 style="margin-bottom: 15px; margin-top: 25px; color: #36414c;"><i class="fa fa-list" style="margin-right: 8px;"></i>Other Tasks</h4>';
-        html += '<div style="margin-bottom: 25px; border: 1px solid #d1d8dd; border-radius: 6px; padding: 15px; background-color: #f7f9fb; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">';
-        html += '<div style="background: white; border-radius: 4px; overflow: hidden;">';
-        root_tasks.forEach((task, index) => {
-            html += render_task_row(task, index === root_tasks.length - 1);
-        });
-        html += '</div>';
-        html += '</div>';
-    }
-
-    html += '</div>';
-
-    // Popola il campo HTML corrispondente
-    const field_name = filter_type === 'completed' ? 'completed_tasks_html' : 'tasks_html';
-    if (frm.fields_dict[field_name]) {
-        frm.fields_dict[field_name].$wrapper.html(html);
-    }
-}
 
 async function show_bulk_assignment_dialog(frm) {
     // Recupera tutti i tasks del progetto
@@ -683,8 +472,8 @@ async function show_bulk_assignment_dialog(frm) {
 
             dialog.hide();
 
-            // Refresh la visualizzazione dei tasks
-            await show_grouped_tasks(frm);
+            // Ricarica l'elenco della scheda «Tasks» di ERPNext
+            frm.trigger('load_tasks_tab');
 
         } catch (error) {
             frappe.dom.unfreeze();
@@ -871,8 +660,8 @@ async function show_add_task_dialog(frm) {
 
                 dialog.hide();
 
-                // Refresh la visualizzazione dei tasks
-                await show_grouped_tasks(frm);
+                // Ricarica l'elenco della scheda «Tasks» di ERPNext
+                frm.trigger('load_tasks_tab');
 
                 // Mostra messaggio di successo con link al task
                 frappe.show_alert({
