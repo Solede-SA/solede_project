@@ -72,7 +72,7 @@ def force_close_all_timers():
             result["timesheets_updated"] += 1
 
         except Exception as e:
-            result["errors"].append(f"Timesheet {timesheet_name}: {str(e)}")
+            result["errors"].append(f"Timesheet {timesheet_name}: {e!s}")
 
     # 4. Reset tutti i task con timer_running=1
     tasks_with_timer = frappe.get_all("Task",
@@ -88,7 +88,7 @@ def force_close_all_timers():
             }, update_modified=False)
             result["tasks_updated"] += 1
         except Exception as e:
-            result["errors"].append(f"Task {task_name}: {str(e)}")
+            result["errors"].append(f"Task {task_name}: {e!s}")
 
     frappe.db.commit()
 
@@ -122,6 +122,7 @@ def get_active_timers_count():
     """
     Restituisce il conteggio dei timer attivi
     """
+    frappe.only_for("System Manager")  # conta i timer di tutti: serve alla chiusura forzata, che è del solo System Manager
     count = frappe.db.sql("""
         SELECT COUNT(*) as count
         FROM `tabTimesheet Detail` tsd

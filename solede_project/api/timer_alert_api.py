@@ -182,6 +182,7 @@ def test_timer_alert(user_id: str | None = None, company: str | None = None):
     """
     API di test per verificare l'invio degli alert
     """
+    frappe.only_for("System Manager")
     if not user_id:
         user_id = frappe.session.user
 

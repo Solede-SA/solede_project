@@ -241,7 +241,6 @@ def add_manual_time(task_name: str, from_time: str, to_time: str, hours: float |
     }
 
 
-@frappe.whitelist()
 def get_timer_status(task_name: str):
     """
     Restituisce lo stato del timer per un task
@@ -265,11 +264,15 @@ def get_active_timers(employee: str | None = None):
     Se employee è specificato, filtra per quell'employee
     Altrimenti mostra i timer dell'utente corrente
     """
+    mio = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
+    # I timer di un altro dipendente li vede solo chi legge i Timesheet (la pagina «Active Timers» del Desk)
+    if employee and employee != mio and not frappe.has_permission("Timesheet", "read"):
+        raise frappe.PermissionError
+
     # Se non è specificato employee, usa quello dell'utente corrente
+    employee = employee or mio
     if not employee:
-        employee = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
-        if not employee:
-            return []
+        return []
 
     # Recupera tutti i task con timer running per questo employee
     # Verifica che il timesheet collegato appartenga all'employee

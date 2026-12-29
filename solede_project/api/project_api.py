@@ -64,6 +64,8 @@ def create_sales_invoice_from_timesheet(project_name: str, from_date: str, to_da
     API Method
     Crea Sales Invoice da Timesheet per billing Time-based
     """
+    frappe.has_permission("Project", "read", doc=project_name, throw=True)
+    frappe.has_permission("Sales Invoice", "create", throw=True)
     project = frappe.get_doc("Project", project_name)
 
     # Valida billing mode
@@ -139,6 +141,8 @@ def create_milestone_invoice(project_name: str, milestone_name: str, percentage:
     API Method
     Crea Sales Invoice per milestone (Forfait progressivo)
     """
+    frappe.has_permission("Project", "read", doc=project_name, throw=True)
+    frappe.has_permission("Sales Invoice", "create", throw=True)
     project = frappe.get_doc("Project", project_name)
 
     # Valida billing mode

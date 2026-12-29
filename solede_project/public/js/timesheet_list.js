@@ -3,7 +3,8 @@
 
 frappe.listview_settings['Timesheet'] = {
 	onload: function(listview) {
-		// Aggiungi pulsante "Force Close All Timers" nella toolbar
+		// La chiusura forzata è del solo System Manager: agli altri il pulsante non serve
+		if (!frappe.user.has_role('System Manager')) return;
 		listview.page.add_inner_button(__('Force Close All Timers'), function() {
 			force_close_all_timers_from_list();
 		}).addClass('btn-danger');

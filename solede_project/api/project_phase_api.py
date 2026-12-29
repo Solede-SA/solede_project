@@ -5,6 +5,14 @@ import frappe
 from frappe import _
 
 
+def _solo_progetto_selezionabile(project):
+    """Rifiuta chi non può scegliere `project` in un campo Link: get_list chiede la lettura o la selezione sul
+    Project e applica i filtri per ruolo. has_permission sul documento fermerebbe anche chi lo può solo scegliere
+    (per esempio chi compila un ordine d'acquisto)."""
+    if not frappe.get_list("Project", filters={"name": project}, limit=1):
+        raise frappe.PermissionError
+
+
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def get_project_phases(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict):
@@ -12,9 +20,11 @@ def get_project_phases(doctype: str, txt: str, searchfield: str, start: int, pag
     Query personalizzata per il campo Link project_phase.
     Mostra phase_name invece del name auto-generato.
     """
+    frappe.has_permission("Project", "select", throw=True)
     project = filters.get("parent")
     if not project:
         return []
+    _solo_progetto_selezionabile(project)
 
     return frappe.db.sql("""
         SELECT name, phase_name
@@ -37,6 +47,7 @@ def get_phase_summary(project_name: str):
     """
     Ritorna un riepilogo delle fasi di un progetto con ore e costi aggregati
     """
+    frappe.has_permission("Project", "read", doc=project_name, throw=True)
     project = frappe.get_doc("Project", project_name)
 
     phases_summary = []

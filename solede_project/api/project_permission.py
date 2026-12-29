@@ -292,6 +292,7 @@ def get_project_manager_users(doctype: str, txt: str, searchfield: str, start: i
     API: Restituisce utenti con ruolo Projects Manager o Projects Supervisor.
     Usato come filtro per il campo project_manager nel form Project.
     """
+    frappe.has_permission("Project", "read", throw=True)
     return frappe.db.sql("""
         SELECT DISTINCT u.name, u.full_name
         FROM `tabUser` u
@@ -309,7 +310,6 @@ def get_project_manager_users(doctype: str, txt: str, searchfield: str, start: i
     })
 
 
-@frappe.whitelist()
 def get_project_manager_projects(user: str | None = None):
     """
     API: Restituisce la lista dei progetti gestiti dall'utente.
@@ -324,7 +324,6 @@ def get_project_manager_projects(user: str | None = None):
     )
 
 
-@frappe.whitelist()
 def assign_project_manager(project: str, user: str):
     """
     API: Assegna un Project Manager a un progetto.

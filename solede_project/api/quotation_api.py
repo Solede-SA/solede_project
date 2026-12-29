@@ -5,7 +5,6 @@ import frappe
 from frappe import _
 
 
-@frappe.whitelist()
 def load_service_template(quotation_name: str, template_name: str):
     """
     API Method
@@ -56,6 +55,8 @@ def create_project_from_quotation(quotation_name: str):
     API Method
     Crea Project da Quotation con Tasks
     """
+    frappe.has_permission("Quotation", "write", doc=quotation_name, throw=True)
+    frappe.has_permission("Project", "create", throw=True)
     quotation = frappe.get_doc("Quotation", quotation_name)
 
     # Validazioni
