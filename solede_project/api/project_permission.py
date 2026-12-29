@@ -287,7 +287,7 @@ def has_timesheet_permission(doc, ptype, user):
 
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
-def get_project_manager_users(doctype, txt, searchfield, start, page_len, filters):
+def get_project_manager_users(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict | list | str | None):
     """
     API: Restituisce utenti con ruolo Projects Manager o Projects Supervisor.
     Usato come filtro per il campo project_manager nel form Project.
@@ -310,7 +310,7 @@ def get_project_manager_users(doctype, txt, searchfield, start, page_len, filter
 
 
 @frappe.whitelist()
-def get_project_manager_projects(user=None):
+def get_project_manager_projects(user: str | None = None):
     """
     API: Restituisce la lista dei progetti gestiti dall'utente.
     """
@@ -325,7 +325,7 @@ def get_project_manager_projects(user=None):
 
 
 @frappe.whitelist()
-def assign_project_manager(project, user):
+def assign_project_manager(project: str, user: str):
     """
     API: Assegna un Project Manager a un progetto.
     Solo Projects Supervisor può usare questa API.

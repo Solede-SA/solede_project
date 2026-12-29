@@ -3,7 +3,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime, time_diff_in_hours, get_datetime
+from frappe.utils import get_datetime, now_datetime, time_diff_in_hours
 
 
 def check_long_running_timers():
@@ -149,14 +149,14 @@ def send_timer_alert_email(user_id, timers, settings):
         message += "<ul>"
 
         for timer in timers:
-            message += f"<li>"
+            message += "<li>"
             message += f"<strong>{timer.task_name}</strong>: {timer.task_subject}<br>"
             message += f"Project: {timer.project_name or timer.project}<br>"
             if timer.customer:
                 message += f"Customer: {timer.customer}<br>"
             message += f"Running for: <strong>{timer.elapsed_hours:.1f} hours</strong><br>"
             message += f'<a href="{frappe.utils.get_url()}/app/task/{timer.task_name}">Stop Timer</a>'
-            message += f"</li><br>"
+            message += "</li><br>"
 
         message += "</ul>"
         message += "<p>Please stop the timer(s) if you've finished working on these tasks.</p>"
@@ -178,7 +178,7 @@ def send_timer_alert_email(user_id, timers, settings):
 
 
 @frappe.whitelist()
-def test_timer_alert(user_id=None, company=None):
+def test_timer_alert(user_id: str | None = None, company: str | None = None):
     """
     API di test per verificare l'invio degli alert
     """

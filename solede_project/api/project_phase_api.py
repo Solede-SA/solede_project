@@ -7,7 +7,7 @@ from frappe import _
 
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
-def get_project_phases(doctype, txt, searchfield, start, page_len, filters):
+def get_project_phases(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict):
     """
     Query personalizzata per il campo Link project_phase.
     Mostra phase_name invece del name auto-generato.
@@ -33,7 +33,7 @@ def get_project_phases(doctype, txt, searchfield, start, page_len, filters):
 
 
 @frappe.whitelist()
-def get_phase_summary(project_name):
+def get_phase_summary(project_name: str):
     """
     Ritorna un riepilogo delle fasi di un progetto con ore e costi aggregati
     """

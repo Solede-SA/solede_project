@@ -7,7 +7,7 @@ from frappe.utils import flt, getdate
 
 
 @frappe.whitelist()
-def get_project_procurement(project_name):
+def get_project_procurement(project_name: str):
     """Restituisce PO e MR items raggruppati per parent, collegati al progetto."""
     # Verifica permesso sul Project
     frappe.has_permission("Project", doc=project_name, throw=True)
@@ -59,7 +59,7 @@ def get_project_procurement(project_name):
 
 
 @frappe.whitelist()
-def create_sales_invoice_from_timesheet(project_name, from_date, to_date):
+def create_sales_invoice_from_timesheet(project_name: str, from_date: str, to_date: str):
     """
     API Method
     Crea Sales Invoice da Timesheet per billing Time-based
@@ -134,7 +134,7 @@ def create_sales_invoice_from_timesheet(project_name, from_date, to_date):
 
 
 @frappe.whitelist()
-def create_milestone_invoice(project_name, milestone_name, percentage):
+def create_milestone_invoice(project_name: str, milestone_name: str, percentage: float):
     """
     API Method
     Crea Sales Invoice per milestone (Forfait progressivo)

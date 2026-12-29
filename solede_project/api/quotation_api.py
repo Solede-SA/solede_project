@@ -6,7 +6,7 @@ from frappe import _
 
 
 @frappe.whitelist()
-def load_service_template(quotation_name, template_name):
+def load_service_template(quotation_name: str, template_name: str):
     """
     API Method
     Carica Service Template in Quotation
@@ -51,7 +51,7 @@ def load_service_template(quotation_name, template_name):
 
 
 @frappe.whitelist()
-def create_project_from_quotation(quotation_name):
+def create_project_from_quotation(quotation_name: str):
     """
     API Method
     Crea Project da Quotation con Tasks

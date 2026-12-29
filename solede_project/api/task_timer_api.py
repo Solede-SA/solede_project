@@ -3,7 +3,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime, time_diff_in_hours, get_datetime
+from frappe.utils import get_datetime, now_datetime, time_diff_in_hours
 
 
 def get_or_create_timesheet(task, employee):
@@ -37,7 +37,7 @@ def get_or_create_timesheet(task, employee):
 
 
 @frappe.whitelist()
-def start_timer(task_name, description=None):
+def start_timer(task_name: str, description: str | None = None):
     """
     Avvia il timer per un task
     """
@@ -122,7 +122,7 @@ def start_timer(task_name, description=None):
 
 
 @frappe.whitelist()
-def stop_timer(task_name):
+def stop_timer(task_name: str):
     """
     Ferma il timer per un task
     """
@@ -177,7 +177,7 @@ def stop_timer(task_name):
 
 
 @frappe.whitelist()
-def add_manual_time(task_name, from_time, to_time, hours=None, description=None):
+def add_manual_time(task_name: str, from_time: str, to_time: str, hours: float | str | None = None, description: str | None = None):
     """
     Aggiunge tempo manualmente
     """
@@ -242,7 +242,7 @@ def add_manual_time(task_name, from_time, to_time, hours=None, description=None)
 
 
 @frappe.whitelist()
-def get_timer_status(task_name):
+def get_timer_status(task_name: str):
     """
     Restituisce lo stato del timer per un task
     """
@@ -259,7 +259,7 @@ def get_timer_status(task_name):
 
 
 @frappe.whitelist()
-def get_active_timers(employee=None):
+def get_active_timers(employee: str | None = None):
     """
     Recupera tutti i timer attivi
     Se employee è specificato, filtra per quell'employee
