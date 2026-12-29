@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, today
 
+from solede_project.condizioni import condizioni
+
 
 def execute(filters=None):
 	# Set default date range if not provided
@@ -127,34 +129,7 @@ def get_data(filters):
 
 
 def get_conditions(filters):
-	"""Build WHERE conditions"""
-	conditions = []
-
-	if filters.get("task"):
-		tasks = filters.get("task")
-		if isinstance(tasks, str):
-			tasks = [tasks]
-		task_conditions = "', '".join(tasks)
-		conditions.append(f"t.name IN ('{task_conditions}')")
-
-	if filters.get("project"):
-		projects = filters.get("project")
-		if isinstance(projects, str):
-			projects = [projects]
-		project_conditions = "', '".join(projects)
-		conditions.append(f"t.project IN ('{project_conditions}')")
-
-	if filters.get("employee"):
-		employees = filters.get("employee")
-		if isinstance(employees, str):
-			employees = [employees]
-		employee_conditions = "', '".join(employees)
-		conditions.append(f"ts.employee IN ('{employee_conditions}')")
-
-	if filters.get("status"):
-		conditions.append(f"t.status = '{filters.get('status')}'")
-
-	return " AND " + " AND ".join(conditions) if conditions else ""
+	return condizioni(filters, {"task": "t.name", "project": "t.project", "employee": "ts.employee", "status": "t.status"})
 
 
 def get_chart_data(data, filters):

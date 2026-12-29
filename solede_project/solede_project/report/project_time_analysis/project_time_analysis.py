@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, today
 
+from solede_project.condizioni import condizioni
+
 
 def execute(filters=None):
 	# Set default date range if not provided
@@ -215,66 +217,11 @@ def get_task_breakdown(project, filters):
 
 
 def get_conditions(filters):
-	"""Build WHERE conditions for project query"""
-	conditions = []
-
-	if filters.get("project"):
-		projects = filters.get("project")
-		if isinstance(projects, str):
-			projects = [projects]
-		project_conditions = "', '".join(projects)
-		conditions.append(f"p.name IN ('{project_conditions}')")
-
-	if filters.get("customer"):
-		customers = filters.get("customer")
-		if isinstance(customers, str):
-			customers = [customers]
-		customer_conditions = "', '".join(customers)
-		conditions.append(f"p.customer IN ('{customer_conditions}')")
-
-	if filters.get("employee"):
-		employees = filters.get("employee")
-		if isinstance(employees, str):
-			employees = [employees]
-		employee_conditions = "', '".join(employees)
-		conditions.append(f"ts.employee IN ('{employee_conditions}')")
-
-	if filters.get("activity_type"):
-		activity_types = filters.get("activity_type")
-		if isinstance(activity_types, str):
-			activity_types = [activity_types]
-		activity_conditions = "', '".join(activity_types)
-		conditions.append(f"tsd.activity_type IN ('{activity_conditions}')")
-
-	return " AND " + " AND ".join(conditions) if conditions else ""
+	return condizioni(filters, {"project": "p.name", "customer": "p.customer", "employee": "ts.employee", "activity_type": "tsd.activity_type"})
 
 
 def get_task_conditions(filters):
-	"""Build WHERE conditions for task query"""
-	conditions = []
-
-	if filters.get("task_status"):
-		statuses = filters.get("task_status")
-		if isinstance(statuses, str):
-			statuses = [statuses]
-		status_conditions = "', '".join(statuses)
-		conditions.append(f"t.status IN ('{status_conditions}')")
-
-	if filters.get("employee"):
-		employees = filters.get("employee")
-		if isinstance(employees, str):
-			employees = [employees]
-		employee_conditions = "', '".join(employees)
-		conditions.append(f"ts.employee IN ('{employee_conditions}')")
-
-	if filters.get("activity_type"):
-		activity_types = filters.get("activity_type")
-		if isinstance(activity_types, str):
-			activity_types = [activity_types]
-		activity_conditions = "', '".join(activity_types)
-		conditions.append(f"tsd.activity_type IN ('{activity_conditions}')")
-
-	return " AND " + " AND ".join(conditions) if conditions else ""
+	return condizioni(filters, {"task_status": "t.status", "employee": "ts.employee", "activity_type": "tsd.activity_type"})
 
 
 def get_chart_data(data, filters):
@@ -363,7 +310,7 @@ def get_hours_distribution_chart(project_rows):
 	values = [row.get("actual_hours", 0) for row in project_rows]
 
 	# Filter out projects with 0 hours
-	filtered_data = [(l, v) for l, v in zip(labels, values) if v > 0]
+	filtered_data = [(l, v) for l, v in zip(labels, values, strict=False) if v > 0]
 	if not filtered_data:
 		return None
 
@@ -439,7 +386,7 @@ def get_employee_breakdown_chart(filters):
 	datasets = []
 	colors = ["#2196F3", "#4CAF50", "#FF9800", "#9C27B0", "#F44336"]
 	project_keys = list(projects.keys())[:10]
-	for i, (employee, _) in enumerate(top_employees):
+	for employee, _ore in top_employees:
 		dataset_values = []
 		for project in project_keys:
 			dataset_values.append(projects[project].get(employee, 0))

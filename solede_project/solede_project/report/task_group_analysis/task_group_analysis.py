@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, today
 
+from solede_project.condizioni import condizioni
+
 
 def execute(filters=None):
 	if not filters:
@@ -151,7 +153,7 @@ def get_task_breakdown(parent_task, filters):
 	if parent_task == "Ungrouped":
 		parent_condition = "t.parent_task IS NULL"
 	else:
-		parent_condition = f"t.parent_task = '{parent_task}'"
+		parent_condition = "t.parent_task = %(gruppo)s"
 
 	query = f"""
 		SELECT
@@ -173,7 +175,7 @@ def get_task_breakdown(parent_task, filters):
 		ORDER BY total_hours DESC
 	"""
 
-	data = frappe.db.sql(query, filters, as_dict=1)
+	data = frappe.db.sql(query, {**filters, "gruppo": parent_task}, as_dict=1)
 
 	# Calculate variance and percentage
 	for row in data:
@@ -190,24 +192,7 @@ def get_task_breakdown(parent_task, filters):
 
 
 def get_conditions(filters):
-	"""Build WHERE conditions"""
-	conditions = []
-
-	if filters.get("project"):
-		projects = filters.get("project")
-		if isinstance(projects, str):
-			projects = [projects]
-		project_conditions = "', '".join(projects)
-		conditions.append(f"t.project IN ('{project_conditions}')")
-
-	if filters.get("parent_task"):
-		parent_tasks = filters.get("parent_task")
-		if isinstance(parent_tasks, str):
-			parent_tasks = [parent_tasks]
-		parent_conditions = "', '".join(parent_tasks)
-		conditions.append(f"t.parent_task IN ('{parent_conditions}')")
-
-	return " AND " + " AND ".join(conditions) if conditions else ""
+	return condizioni(filters, {"project": "t.project", "parent_task": "t.parent_task"})
 
 
 def get_chart_data(data, filters):

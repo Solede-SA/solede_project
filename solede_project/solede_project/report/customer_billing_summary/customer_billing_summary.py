@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, today
 
+from solede_project.condizioni import condizioni
+
 
 def execute(filters=None):
 	if not filters:
@@ -161,24 +163,7 @@ def get_project_breakdown(customer, filters):
 
 
 def get_conditions(filters):
-	"""Build WHERE conditions"""
-	conditions = []
-
-	if filters.get("customer"):
-		customers = filters.get("customer")
-		if isinstance(customers, str):
-			customers = [customers]
-		customer_conditions = "', '".join(customers)
-		conditions.append(f"p.customer IN ('{customer_conditions}')")
-
-	if filters.get("project"):
-		projects = filters.get("project")
-		if isinstance(projects, str):
-			projects = [projects]
-		project_conditions = "', '".join(projects)
-		conditions.append(f"tsd.project IN ('{project_conditions}')")
-
-	return " AND " + " AND ".join(conditions) if conditions else ""
+	return condizioni(filters, {"customer": "p.customer", "project": "tsd.project"})
 
 
 def get_chart_data(data, filters):

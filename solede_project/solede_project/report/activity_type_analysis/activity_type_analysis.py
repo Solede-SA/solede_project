@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, today
 
+from solede_project.condizioni import condizioni
+
 
 def execute(filters=None):
 	if not filters:
@@ -112,38 +114,7 @@ def get_data(filters):
 
 
 def get_conditions(filters):
-	"""Build WHERE conditions"""
-	conditions = []
-
-	if filters.get("activity_type"):
-		activity_types = filters.get("activity_type")
-		if isinstance(activity_types, str):
-			activity_types = [activity_types]
-		activity_conditions = "', '".join(activity_types)
-		conditions.append(f"tsd.activity_type IN ('{activity_conditions}')")
-
-	if filters.get("project"):
-		projects = filters.get("project")
-		if isinstance(projects, str):
-			projects = [projects]
-		project_conditions = "', '".join(projects)
-		conditions.append(f"tsd.project IN ('{project_conditions}')")
-
-	if filters.get("customer"):
-		customers = filters.get("customer")
-		if isinstance(customers, str):
-			customers = [customers]
-		customer_conditions = "', '".join(customers)
-		conditions.append(f"p.customer IN ('{customer_conditions}')")
-
-	if filters.get("employee"):
-		employees = filters.get("employee")
-		if isinstance(employees, str):
-			employees = [employees]
-		employee_conditions = "', '".join(employees)
-		conditions.append(f"ts.employee IN ('{employee_conditions}')")
-
-	return " AND " + " AND ".join(conditions) if conditions else ""
+	return condizioni(filters, {"activity_type": "tsd.activity_type", "project": "tsd.project", "customer": "p.customer", "employee": "ts.employee"})
 
 
 def get_chart_data(data, filters):
@@ -242,7 +213,7 @@ def get_activity_by_project_chart(filters):
 	# Build datasets
 	datasets = []
 	colors = ["#2196F3", "#4CAF50", "#FF9800", "#9C27B0", "#F44336"]
-	for i, activity in enumerate(list(all_activities)[:5]):
+	for activity in list(all_activities)[:5]:
 		dataset_values = []
 		for project in projects.keys():
 			dataset_values.append(projects[project].get(activity, 0))

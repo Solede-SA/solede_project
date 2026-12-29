@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, today
 
+from solede_project.condizioni import condizioni
+
 
 def execute(filters=None):
 	# Set default date range if not provided
@@ -176,13 +178,13 @@ def get_group_by_clause(filters):
 	if not group_by or group_by == "None":
 		return base_group
 	elif group_by == "Day":
-		return f"GROUP BY DATE(tsd.from_time), ts.employee"
+		return "GROUP BY DATE(tsd.from_time), ts.employee"
 	elif group_by == "Week":
-		return f"GROUP BY YEARWEEK(tsd.from_time), ts.employee"
+		return "GROUP BY YEARWEEK(tsd.from_time), ts.employee"
 	elif group_by == "Month":
-		return f"GROUP BY YEAR(tsd.from_time), MONTH(tsd.from_time), ts.employee"
+		return "GROUP BY YEAR(tsd.from_time), MONTH(tsd.from_time), ts.employee"
 	elif group_by == "Quarter":
-		return f"GROUP BY YEAR(tsd.from_time), QUARTER(tsd.from_time), ts.employee"
+		return "GROUP BY YEAR(tsd.from_time), QUARTER(tsd.from_time), ts.employee"
 
 	return base_group
 
@@ -198,38 +200,7 @@ def get_order_by_clause(filters):
 
 
 def get_conditions(filters):
-	"""Build additional WHERE conditions from filters"""
-	conditions = []
-
-	if filters.get("employee"):
-		employees = filters.get("employee")
-		if isinstance(employees, str):
-			employees = [employees]
-		employee_conditions = "', '".join(employees)
-		conditions.append(f"ts.employee IN ('{employee_conditions}')")
-
-	if filters.get("project"):
-		projects = filters.get("project")
-		if isinstance(projects, str):
-			projects = [projects]
-		project_conditions = "', '".join(projects)
-		conditions.append(f"tsd.project IN ('{project_conditions}')")
-
-	if filters.get("customer"):
-		customers = filters.get("customer")
-		if isinstance(customers, str):
-			customers = [customers]
-		customer_conditions = "', '".join(customers)
-		conditions.append(f"p.customer IN ('{customer_conditions}')")
-
-	if filters.get("activity_type"):
-		activity_types = filters.get("activity_type")
-		if isinstance(activity_types, str):
-			activity_types = [activity_types]
-		activity_conditions = "', '".join(activity_types)
-		conditions.append(f"tsd.activity_type IN ('{activity_conditions}')")
-
-	return " AND " + " AND ".join(conditions) if conditions else ""
+	return condizioni(filters, {"employee": "ts.employee", "project": "tsd.project", "customer": "p.customer", "activity_type": "tsd.activity_type"})
 
 
 def get_chart_data(data, filters):
@@ -268,7 +239,7 @@ def get_bar_chart(data, filters):
 	# Limit to top 10 employees for readability
 	if len(labels) > 10:
 		# Sort by values and take top 10
-		sorted_data = sorted(zip(labels, values), key=lambda x: x[1], reverse=True)[:10]
+		sorted_data = sorted(zip(labels, values, strict=False), key=lambda x: x[1], reverse=True)[:10]
 		labels = [x[0] for x in sorted_data]
 		values = [x[1] for x in sorted_data]
 
