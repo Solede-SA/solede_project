@@ -12,18 +12,12 @@ from solede_project.api import (
 	timer_alert_api,
 	timer_utils,
 )
-
-
-def _riga(doctype):
-	"""Una riga nuda, senza validazioni: al controllo sul documento basta che il nome esista."""
-	nome = f"PROVA-PERMESSI-{frappe.generate_hash(length=8)}"
-	frappe.get_doc({"doctype": doctype, "name": nome}).db_insert()
-	return nome
+from solede_project.tests.righe import riga
 
 
 class TestPermessiMetodi(IntegrationTestCase):
 	def test_chi_non_ha_permessi_e_rifiutato(self):
-		progetto, preventivo, dipendente = _riga("Project"), _riga("Quotation"), _riga("Employee")
+		progetto, preventivo, dipendente = riga("Project").name, riga("Quotation").name, riga("Employee").name
 		ricerca = {"txt": "", "searchfield": "name", "start": 0, "page_len": 20}
 		periodo = {"from_date": "2030-01-01", "to_date": "2030-01-31"}
 		ostili = (

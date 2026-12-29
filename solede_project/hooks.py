@@ -170,6 +170,9 @@ doc_events = {
             "solede_project.api.project_hooks.create_default_phases"
         ]
     },
+    "ToDo": {
+        "validate": "solede_project.api.project_permission.check_task_assignment"
+    },
     "Task": {
         "on_update": [
             "solede_project.api.task_hooks.calculate_actual_hours_from_timesheet",

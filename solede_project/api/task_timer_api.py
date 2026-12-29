@@ -296,6 +296,10 @@ def get_active_timers(employee: str | None = None):
             AND ts.docstatus = 0
         ORDER BY t.timer_started_at DESC
     """, {"employee": employee}, as_dict=True)
+    # Di un timer si vedono attività, progetto e cliente: solo per le attività che si possono aprire
+    active_timers = [
+        timer for timer in active_timers if frappe.has_permission("Task", "read", doc=timer.task_name)
+    ]
 
     # Calcola elapsed time per ogni timer
     for timer in active_timers:

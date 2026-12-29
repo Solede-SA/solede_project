@@ -106,10 +106,10 @@ def create_sample_template():
     frappe.db.commit()
 
     print(f"✅ Service Template '{template.template_name}' creato con successo!")
-    print(f"   - 3 Service Groups")
-    print(f"   - 8 Items totali")
-    print(f"   - Totale ore: 240")
-    print(f"   - Totale giorni: 23")
+    print("   - 3 Service Groups")
+    print("   - 8 Items totali")
+    print("   - Totale ore: 240")
+    print("   - Totale giorni: 23")
 
 
 def execute():

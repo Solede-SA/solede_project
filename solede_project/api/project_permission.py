@@ -1,6 +1,8 @@
 # Copyright (c) 2024, Solede SA and contributors
 # For license information, please see license.txt
 
+import json
+
 import frappe
 from frappe import _
 
@@ -78,211 +80,165 @@ def cleanup_old_project_manager_permission(doc, method=None):
             )
 
 
-def get_permission_query_conditions(user):
-    """
-    Filtra i progetti visibili in base al ruolo dell'utente.
-    - Projects Supervisor: vede tutti i progetti
-    - Projects Manager: vede solo i progetti dove è project_manager
-    - Projects User: non vede progetti (accede solo ai task assegnati)
-    """
-    if not user:
-        user = frappe.session.user
+# Ciò che al Projects User basta: aprire il progetto dove lavora, aggiornare le attività assegnate.
+_LETTURA = ("read", "select")
+_LETTURA_E_SCRITTURA = (*_LETTURA, "write")
 
-    # Administrator e System Manager vedono tutto
+
+def _per_ruolo(user, tutto, del_responsabile, dell_utente):
+    """
+    La scala dei ruoli dei progetti, una volta sola per gli elenchi (`permission_query_conditions`)
+    e per i controlli sul singolo documento (`has_permission`): ciò che un utente vede in elenco è
+    ciò che può aprire.
+    - Administrator e Projects Supervisor: `tutto`
+    - Projects Manager: `del_responsabile(utente)`
+    - Projects User: `dell_utente(utente)`
+    - chi non ha ruoli dei progetti: `tutto`, cioè decidono i permessi dei suoi ruoli. Un controllo
+      su misura può solo togliere, e per Frappe `None` vale rifiuto: mai restituirlo.
+    """
+    user = user or frappe.session.user
     if user == "Administrator":
-        return ""
+        return tutto
 
     user_roles = frappe.get_roles(user)
-
-    # Projects Supervisor vede tutto
     if "Projects Supervisor" in user_roles:
-        return ""
-
-    # Projects Manager vede solo i suoi progetti
+        return tutto
     if "Projects Manager" in user_roles:
-        return f"(`tabProject`.project_manager = {frappe.db.escape(user)})"
-
-    # Projects User vede solo progetti dove ha task assegnati
+        return del_responsabile(user)
     if "Projects User" in user_roles:
-        return f"""
+        return dell_utente(user)
+    return tutto
+
+
+def _assegnata_a(user):
+    """Il filtro LIKE su `_assign` (elenco JSON di utenti) che trova solo quell'utente, per intero:
+    senza le virgolette `an@x.ch` troverebbe anche `ivan@x.ch`, e `_` nel LIKE è un carattere jolly."""
+    esatto = json.dumps(user)
+    for speciale in ("\\", "%", "_"):
+        esatto = esatto.replace(speciale, "\\" + speciale)
+    return f"%{esatto}%"
+
+
+def _prima_e_dopo(doc, campi, regola):
+    """
+    La regola deve valere su ciò che si sta per salvare e su ciò che è in archivio sotto quel nome.
+    - In archivio: chi chiama `frappe.client.set_value` ha già modificato il documento in memoria,
+      e potrebbe essersi scritto da solo come responsabile o proprietario.
+    - In memoria: nessuno sposta un documento dove non potrebbe crearlo, e alla creazione (quando
+      il nome dichiarato può essere di un documento altrui) è ciò che verrà scritto.
+    """
+    salvato = doc.name and frappe.db.get_value(doc.doctype, doc.name, campi, as_dict=True)
+    return regola(doc) and (not salvato or regola(salvato))
+
+
+def _dei_progetti_di(user, campo):
+    """Condizione SQL: `campo` è vuoto oppure è un progetto di cui l'utente è responsabile."""
+    return f"""
+        (IFNULL({campo}, '') = '' OR {campo} IN (
+            SELECT name FROM `tabProject` WHERE project_manager = {frappe.db.escape(user)}
+        ))
+    """
+
+
+def _responsabile_di(project, user):
+    return not project or frappe.db.get_value("Project", project, "project_manager") == user
+
+
+def get_permission_query_conditions(user):
+    """Project in elenco: il responsabile i suoi, il Projects User quelli dove ha attività assegnate."""
+    return _per_ruolo(
+        user,
+        "",
+        lambda u: f"(`tabProject`.project_manager = {frappe.db.escape(u)})",
+        lambda u: f"""
             `tabProject`.name IN (
                 SELECT DISTINCT project FROM `tabTask`
-                WHERE _assign LIKE {frappe.db.escape('%' + user + '%')}
+                WHERE _assign LIKE {frappe.db.escape(_assegnata_a(u))}
                 AND project IS NOT NULL
             )
-        """
-
-    # Altri utenti: usa il sistema standard di User Permission
-    return ""
+        """,
+    )
 
 
 def has_permission(doc, ptype, user):
-    """
-    Verifica se l'utente ha permesso su un specifico progetto.
-    """
-    if not user:
-        user = frappe.session.user
+    """Project: il responsabile i suoi. Il Projects User apre, senza modificarli, quelli dove ha
+    attività assegnate; non ne crea."""
+    return _per_ruolo(
+        user,
+        True,
+        lambda u: _prima_e_dopo(doc, "project_manager", lambda d: d.get("project_manager") == u),
+        lambda u: ptype in _LETTURA
+        and bool(doc.name)
+        and bool(frappe.db.exists("Task", {"project": doc.name, "_assign": ["like", _assegnata_a(u)]})),
+    )
 
-    # Administrator può tutto
-    if user == "Administrator":
-        return True
-
-    user_roles = frappe.get_roles(user)
-
-    # Projects Supervisor può tutto
-    if "Projects Supervisor" in user_roles:
-        return True
-
-    # Projects Manager può accedere solo ai propri progetti
-    if "Projects Manager" in user_roles:
-        if doc.project_manager == user:
-            return True
-        return False
-
-    # Projects User: lascia gestire al sistema standard con query conditions
-    if "Projects User" in user_roles:
-        return None
-
-    # Per altri utenti, usa il sistema standard
-    return None
-
-
-# --- Task Permission ---
 
 def get_task_permission_query_conditions(user):
-    """
-    Filtra i Task visibili in base al ruolo dell'utente.
-    - Projects Supervisor: vede tutti i task
-    - Projects Manager: vede task dei propri progetti
-    - Projects User: vede solo task assegnati a lui
-    """
-    if not user:
-        user = frappe.session.user
+    """Task in elenco: il responsabile quelle dei suoi progetti e quelle senza progetto, il Projects
+    User quelle assegnate a lui."""
+    return _per_ruolo(
+        user,
+        "",
+        lambda u: _dei_progetti_di(u, "`tabTask`.project"),
+        lambda u: f"(`tabTask`._assign LIKE {frappe.db.escape(_assegnata_a(u))})",
+    )
 
-    if user == "Administrator":
-        return ""
 
-    user_roles = frappe.get_roles(user)
-
-    # Projects Supervisor vede tutti i task
-    if "Projects Supervisor" in user_roles:
-        return ""
-
-    # Projects Manager vede solo task dei propri progetti
-    if "Projects Manager" in user_roles:
-        return f"""
-            (`tabTask`.project IS NULL OR `tabTask`.project IN (
-                SELECT name FROM `tabProject` WHERE project_manager = {frappe.db.escape(user)}
-            ))
-        """
-
-    # Projects User vede solo task assegnati a lui
-    if "Projects User" in user_roles:
-        return f"(`tabTask`._assign LIKE {frappe.db.escape('%' + user + '%')})"
-
-    return ""
+def _attivita_assegnata(doc, ptype, user):
+    """L'attività è già assegnata all'utente in archivio, e lui non la sta spostando di progetto
+    (aprirebbe così il progetto di arrivo)."""
+    if ptype not in _LETTURA_E_SCRITTURA or not doc.name:
+        return False
+    salvata = frappe.db.get_value("Task", doc.name, ["_assign", "project"], as_dict=True)
+    return (
+        bool(salvata)
+        and user in json.loads(salvata._assign or "[]")
+        and (doc.get("project") or None) == (salvata.project or None)
+    )
 
 
 def has_task_permission(doc, ptype, user):
+    """Task: il responsabile quelle dei suoi progetti e quelle senza progetto. Il Projects User apre
+    e aggiorna quelle già assegnate a lui; non ne crea, non ne elimina e non le sposta."""
+    return _per_ruolo(
+        user,
+        True,
+        lambda u: _prima_e_dopo(doc, "project", lambda d: _responsabile_di(d.get("project"), u)),
+        lambda u: _attivita_assegnata(doc, ptype, u),
+    )
+
+
+def check_task_assignment(doc, method=None):
     """
-    Verifica se l'utente ha permesso su un specifico task.
+    Hook: ToDo validate.
+    Assegnarsi un'attività apre l'attività e il suo progetto, e un ToDo lo può creare chiunque:
+    chi lo crea o lo modifica a mano deve già poter aprire quell'attività. Il pulsante «Assegna a»
+    (`frappe.desk.form.assign_to`) fa lo stesso controllo e poi salva senza permessi.
     """
-    if not user:
-        user = frappe.session.user
+    if doc.reference_type == "Task" and doc.reference_name and not doc.flags.ignore_permissions:
+        frappe.has_permission("Task", "read", doc=doc.reference_name, throw=True)
 
-    if user == "Administrator":
-        return True
-
-    user_roles = frappe.get_roles(user)
-
-    # Projects Supervisor può tutto
-    if "Projects Supervisor" in user_roles:
-        return True
-
-    # Projects Manager può accedere solo ai task dei propri progetti
-    if "Projects Manager" in user_roles:
-        if not doc.project:
-            return True  # Task senza progetto
-
-        project_manager = frappe.db.get_value("Project", doc.project, "project_manager")
-        if project_manager == user:
-            return True
-        return False
-
-    # Projects User: lascia gestire al sistema standard con query conditions
-    if "Projects User" in user_roles:
-        return None
-
-    return None
-
-
-# --- Timesheet Permission ---
 
 def get_timesheet_permission_query_conditions(user):
-    """
-    Filtra i Timesheet visibili in base al ruolo dell'utente.
-    - Projects Supervisor: vede tutti i timesheet
-    - Projects Manager: vede timesheet dei propri progetti
-    - Projects User: vede solo i propri timesheet
-    """
-    if not user:
-        user = frappe.session.user
-
-    if user == "Administrator":
-        return ""
-
-    user_roles = frappe.get_roles(user)
-
-    # Projects Supervisor vede tutti i timesheet
-    if "Projects Supervisor" in user_roles:
-        return ""
-
-    # Projects Manager vede solo timesheet dei propri progetti
-    if "Projects Manager" in user_roles:
-        return f"""
-            (`tabTimesheet`.parent_project IS NULL OR `tabTimesheet`.parent_project IN (
-                SELECT name FROM `tabProject` WHERE project_manager = {frappe.db.escape(user)}
-            ))
-        """
-
-    # Projects User vede solo i propri timesheet
-    if "Projects User" in user_roles:
-        return f"(`tabTimesheet`.owner = {frappe.db.escape(user)})"
-
-    return ""
+    """Timesheet in elenco: il responsabile quelli dei suoi progetti e quelli senza progetto, il
+    Projects User i propri."""
+    return _per_ruolo(
+        user,
+        "",
+        lambda u: _dei_progetti_di(u, "`tabTimesheet`.parent_project"),
+        lambda u: f"(`tabTimesheet`.owner = {frappe.db.escape(u)})",
+    )
 
 
 def has_timesheet_permission(doc, ptype, user):
-    """
-    Verifica se l'utente ha permesso su un specifico timesheet.
-    """
-    if not user:
-        user = frappe.session.user
-
-    if user == "Administrator":
-        return True
-
-    user_roles = frappe.get_roles(user)
-
-    # Projects Supervisor può tutto
-    if "Projects Supervisor" in user_roles:
-        return True
-
-    # Projects Manager può accedere solo ai timesheet dei propri progetti
-    if "Projects Manager" in user_roles:
-        if not doc.parent_project:
-            return True  # Timesheet senza progetto
-
-        project_manager = frappe.db.get_value("Project", doc.parent_project, "project_manager")
-        if project_manager == user:
-            return True
-        return False
-
-    # Projects User: lascia gestire al sistema standard con query conditions
-    if "Projects User" in user_roles:
-        return None
-
-    return None
+    """Timesheet: il responsabile quelli dei suoi progetti e quelli senza progetto, il Projects
+    User i propri (anche nuovi: alla creazione il proprietario è chi lo crea)."""
+    return _per_ruolo(
+        user,
+        True,
+        lambda u: _prima_e_dopo(doc, "parent_project", lambda d: _responsabile_di(d.get("parent_project"), u)),
+        lambda u: _prima_e_dopo(doc, "owner", lambda d: d.get("owner") == u),
+    )
 
 
 @frappe.whitelist()

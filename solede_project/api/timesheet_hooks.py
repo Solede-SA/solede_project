@@ -11,6 +11,11 @@ def validate_task_relationship(doc, method=None):
     Valida relazione 1:1 con Task
     """
     if doc.task:
+        # Collegare un foglio ore a un'attività ne cambia il foglio collegato e il timer: serve
+        # poterla modificare, come per i metodi dei timer (`task_timer_api`)
+        if (doc.is_new() or doc.has_value_changed("task")) and not doc.flags.ignore_permissions:
+            frappe.has_permission("Task", "write", doc=doc.task, throw=True)
+
         # Verifica che non esista già un altro Timesheet per questo Task
         existing = frappe.db.get_value("Timesheet", {
             "task": doc.task,
